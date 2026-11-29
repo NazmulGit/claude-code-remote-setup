@@ -47,7 +47,9 @@ if (-not $NoPush) {
   try {
     git add payload/install.ps1.enc payload/install.sh.enc
     git commit -q -m "Rotate setup password / update encrypted payload ($(Get-Date -Format 'yyyy-MM-dd HH:mm'))"
-    git push -q
+    git push -q -u origin HEAD:main
+    if ($LASTEXITCODE -ne 0) { throw 'git push failed - the new password is NOT live yet' }
+    if ((git rev-parse HEAD) -ne ((git ls-remote origin refs/heads/main) -split '\s')[0]) { throw 'push did not land on origin/main' }
     Write-Host "  pushed. New password is live (GitHub raw cache can take up to ~5 min)." -ForegroundColor Green
   } finally { Pop-Location }
 }

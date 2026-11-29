@@ -31,10 +31,19 @@ else {
 }
 if ($pw.Length -lt 10) { throw 'Use at least 10 characters (a short phrase is best).' }
 
+# Secrets/code filled into the payload at encryption time (src\ keeps placeholders only)
+$lanKeyFile = 'D:\Agent\hermes\secrets\claude_remote_setup_lan_key.txt'   # Dario LAN key 'claude-remote-setup'
+if (-not (Test-Path $lanKeyFile)) { throw "LAN key file missing: $lanKeyFile" }
+$lanKey = (Get-Content $lanKeyFile -Raw).Trim()
+if ($lanKey -notmatch '^dlk_[A-Za-z0-9_-]{20,}$') { throw 'LAN key file does not look like a dlk_ key' }
+$relayB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $repo 'src\relay.js')))
+
 New-Item -ItemType Directory -Force (Join-Path $repo 'payload') | Out-Null
 foreach ($f in 'install.ps1','install.sh') {
   $plain = [IO.File]::ReadAllText((Join-Path $repo "src\$f"), [Text.Encoding]::UTF8)
   if ($plain[0] -eq [char]0xFEFF) { $plain = $plain.Substring(1) }
+  foreach ($ph in '__CRS_LAN_KEY__','__CRS_RELAY_JS_B64__') { if ($plain.IndexOf($ph) -lt 0) { throw "placeholder $ph missing in src\$f" } }
+  $plain = $plain.Replace('__CRS_LAN_KEY__', $lanKey).Replace('__CRS_RELAY_JS_B64__', $relayB64)
   $enc = Protect-CrsText $plain $pw
   if ((Unprotect-CrsText $enc $pw) -cne $plain) { throw "self-check failed for $f" }
   [IO.File]::WriteAllText((Join-Path $repo "payload\$f.enc"), $enc + "`n", (New-Object Text.UTF8Encoding($false)))
